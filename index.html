@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhishGuard — Сканер угроз</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a24;
+    --border: #2a2a3a;
+    --accent: #00ff88;
+    --accent2: #ff3366;
+    --accent3: #3388ff;
+    --warn: #ffaa00;
+    --text: #e8e8f0;
+    --muted: #666680;
+    --font-mono: 'Space Mono', monospace;
+    --font-display: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-display);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* GRID BACKGROUND */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,136,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,136,.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* SCANLINE */
+  body::after {
+    content: '';
+    position: fixed;
+    top: -100%;
+    left: 0;
+    right: 0;
+    height: 200px;
+    background: linear-gradient(transparent, rgba(0,255,136,.03), transparent);
+    animation: scanline 8s linear infinite;
+    pointer-events: none;
+    z-index: 0;
+  }
+  @keyframes scanline { to { top: 100%; } }
+
+  .wrap { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+  /* HEADER */
+  header { text-align: center; padding: 3rem 0 2.5rem; }
+
+  .logo {
+    display: inline-flex; align-items: center; gap: .7rem;
+    font-size: 2.4rem; font-weight: 800; letter-spacing: -.02em;
+    margin-bottom: 1rem;
+  }
+  .logo .icon {
+    width: 48px; height: 48px;
+    background: var(--accent);
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    display: flex; align-items: center; justify-content: center;
+    color: #000; font-size: 1.3rem;
+    animation: pulse-hex 3s ease-in-out infinite;
+  }
+  @keyframes pulse-hex {
+    0%,100% { box-shadow: 0 0 0 0 rgba(0,255,136,.4); }
+    50% { box-shadow: 0 0 0 16px rgba(0,255,136,0); }
+  }
+  .logo span { background: linear-gradient(135deg, var(--accent), var(--accent3)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+  .tagline { color: var(--muted); font-size: .95rem; font-family: var(--font-mono); letter-spacing: .05em; }
+
+  /* API KEY NOTICE */
+  .api-notice {
+    background: rgba(255,170,0,.08);
+    border: 1px solid rgba(255,170,0,.3);
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    margin: 1.5rem 0;
+    font-size: .85rem;
+    font-family: var(--font-mono);
+    color: var(--warn);
+    display: flex; gap: .8rem; align-items: flex-start;
+  }
+  .api-notice .warn-icon { font-size: 1.1rem; flex-shrink: 0; margin-top: .05rem; }
+
+  /* TABS */
+  .tabs {
+    display: flex; gap: .4rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: .4rem;
+    margin-bottom: 1.5rem;
+  }
+  .tab {
+    flex: 1; padding: .65rem 1rem;
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); font-family: var(--font-display); font-size: .9rem; font-weight: 600;
+    border-radius: 8px;
+    transition: all .2s;
+    display: flex; align-items: center; justify-content: center; gap: .5rem;
+  }
+  .tab:hover { color: var(--text); background: var(--surface2); }
+  .tab.active { background: var(--accent); color: #000; }
+  .tab .t-icon { font-size: 1rem; }
+
+  /* PANELS */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* CARD */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.8rem;
+    margin-bottom: 1.2rem;
+  }
+  .card-title { font-size: .75rem; font-family: var(--font-mono); color: var(--muted); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 1.2rem; }
+
+  /* SETTINGS */
+  .settings-toggle {
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; padding: .8rem 1.2rem;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; margin-bottom: 1.2rem;
+    font-size: .9rem; color: var(--muted);
+    transition: all .2s;
+  }
+  .settings-toggle:hover { border-color: var(--accent); color: var(--text); }
+  .settings-content { display: none; }
+  .settings-content.open { display: block; }
+
+  .field { margin-bottom: 1rem; }
+  .field label { display: block; font-size: .8rem; font-family: var(--font-mono); color: var(--muted); margin-bottom: .4rem; }
+  .field input {
+    width: 100%; padding: .7rem 1rem;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); font-family: var(--font-mono); font-size: .85rem;
+    transition: border-color .2s;
+    outline: none;
+  }
+  .field input:focus { border-color: var(--accent); }
+  .field .hint { font-size: .75rem; color: var(--muted); margin-top: .3rem; font-family: var(--font-mono); }
+  .field .hint a { color: var(--accent3); text-decoration: none; }
+
+  /* URL INPUT */
+  .url-wrap { display: flex; gap: .6rem; }
+  .url-wrap input {
+    flex: 1; padding: .85rem 1.1rem;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    color: var(--text); font-family: var(--font-mono); font-size: .9rem;
+    outline: none; transition: border-color .2s;
+  }
+  .url-wrap input:focus { border-color: var(--accent); }
+
+  /* FILE DROP */
+  .drop-area {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all .2s;
+    position: relative;
+  }
+  .drop-area:hover, .drop-area.drag-over { border-color: var(--accent); background: rgba(0,255,136,.04); }
+  .drop-area input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-icon { font-size: 2.4rem; margin-bottom: .8rem; }
+  .drop-text { font-size: .95rem; color: var(--muted); }
+  .drop-text strong { color: var(--accent); }
+  .drop-limit { font-size: .75rem; color: var(--muted); margin-top: .4rem; font-family: var(--font-mono); }
+  .file-chosen { margin-top: 1rem; padding: .7rem 1rem; background: var(--surface2); border-radius: 8px; font-family: var(--font-mono); font-size: .82rem; color: var(--accent); display: none; word-break: break-all; }
+
+  /* BUTTON */
+  .btn {
+    padding: .85rem 2rem;
+    background: var(--accent); color: #000;
+    border: none; border-radius: 10px;
+    font-family: var(--font-display); font-weight: 700; font-size: .95rem;
+    cursor: pointer; transition: all .2s;
+    display: flex; align-items: center; gap: .6rem;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #00ffaa; transform: translateY(-1px); box-shadow: 0 6px 24px rgba(0,255,136,.3); }
+  .btn:active { transform: translateY(0); }
+  .btn:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn-full { width: 100%; justify-content: center; margin-top: 1rem; }
+  .btn-danger { background: var(--accent2); }
+  .btn-danger:hover { background: #ff5577; box-shadow: 0 6px 24px rgba(255,51,102,.3); }
+
+  /* LOADER */
+  .loader { display: none; margin: 2rem auto; text-align: center; }
+  .loader.show { display: block; }
+  .spinner {
+    width: 48px; height: 48px; margin: 0 auto 1rem;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loader-text { font-family: var(--font-mono); font-size: .85rem; color: var(--muted); }
+  .loader-step { animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* RESULTS */
+  #results { margin-top: 1.5rem; }
+
+  .verdict-banner {
+    border-radius: 14px; padding: 1.4rem 1.6rem;
+    display: flex; align-items: center; gap: 1.2rem;
+    margin-bottom: 1.2rem;
+    animation: slideIn .4s ease-out;
+  }
+  @keyframes slideIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+  .verdict-banner.safe { background: rgba(0,255,136,.1); border: 1px solid rgba(0,255,136,.3); }
+  .verdict-banner.danger { background: rgba(255,51,102,.1); border: 1px solid rgba(255,51,102,.4); }
+  .verdict-banner.warn { background: rgba(255,170,0,.1); border: 1px solid rgba(255,170,0,.3); }
+  .verdict-banner.info { background: rgba(51,136,255,.1); border: 1px solid rgba(51,136,255,.3); }
+  .verdict-icon { font-size: 2.2rem; flex-shrink: 0; }
+  .verdict-title { font-size: 1.3rem; font-weight: 800; }
+  .verdict-sub { font-size: .85rem; color: var(--muted); font-family: var(--font-mono); margin-top: .2rem; }
+  .verdict-banner.safe .verdict-title { color: var(--accent); }
+  .verdict-banner.danger .verdict-title { color: var(--accent2); }
+  .verdict-banner.warn .verdict-title { color: var(--warn); }
+  .verdict-banner.info .verdict-title { color: var(--accent3); }
+
+  /* STATS ROW */
+  .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; margin-bottom: 1.2rem; }
+  .stat-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; text-align: center; }
+  .stat-num { font-size: 1.8rem; font-weight: 800; font-family: var(--font-mono); }
+  .stat-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-top: .2rem; }
+  .stat-box.red .stat-num { color: var(--accent2); }
+  .stat-box.green .stat-num { color: var(--accent); }
+  .stat-box.yellow .stat-num { color: var(--warn); }
+
+  /* ENGINES TABLE */
+  .engines-wrap { margin-bottom: 1.2rem; }
+  .engines-title { font-size: .75rem; font-family: var(--font-mono); color: var(--muted); letter-spacing: .1em; text-transform: uppercase; margin-bottom: .8rem; }
+  .engine-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: .55rem .9rem; border-radius: 8px; margin-bottom: .3rem;
+    background: var(--surface); border: 1px solid var(--border);
+    font-size: .85rem; font-family: var(--font-mono);
+    animation: fadeRow .3s ease-out both;
+  }
+  @keyframes fadeRow { from { opacity:0; transform:translateX(-6px); } to { opacity:1; } }
+  .engine-name { color: var(--text); }
+  .engine-result { font-weight: 700; }
+  .engine-result.clean { color: var(--accent); }
+  .engine-result.malicious { color: var(--accent2); }
+  .engine-result.suspicious { color: var(--warn); }
+  .engine-result.undetected { color: var(--muted); }
+  .engines-more { font-size: .78rem; color: var(--muted); font-family: var(--font-mono); text-align: center; padding: .5rem; cursor: pointer; text-decoration: underline; }
+
+  /* DETAILS */
+  .details-grid { display: grid; gap: .6rem; }
+  .detail-row { display: flex; gap: 1rem; padding: .6rem .9rem; background: var(--surface); border-radius: 8px; font-size: .83rem; border: 1px solid var(--border); }
+  .detail-key { color: var(--muted); font-family: var(--font-mono); min-width: 120px; flex-shrink: 0; }
+  .detail-val { color: var(--text); word-break: break-all; font-family: var(--font-mono); }
+  .detail-val.hash { font-size: .75rem; }
+
+  /* SECURITY TIPS */
+  .tips-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; margin-top: 1.5rem; }
+  .tips-title { font-size: .75rem; font-family: var(--font-mono); color: var(--muted); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 1rem; }
+  .tip { display: flex; gap: .8rem; margin-bottom: .7rem; font-size: .88rem; }
+  .tip-icon { flex-shrink: 0; }
+  .tip a { color: var(--accent3); text-decoration: none; }
+
+  /* HISTORY */
+  .history-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: .7rem 1rem; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; margin-bottom: .5rem; font-size: .83rem; font-family: var(--font-mono);
+    cursor: pointer; transition: border-color .2s;
+  }
+  .history-item:hover { border-color: var(--accent); }
+  .history-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .history-dot.safe { background: var(--accent); }
+  .history-dot.danger { background: var(--accent2); }
+  .history-dot.warn { background: var(--warn); }
+  .history-dot.pending { background: var(--muted); }
+  .history-name { flex: 1; margin: 0 .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-time { color: var(--muted); font-size: .75rem; }
+
+  /* NO API MODE — LOCAL CHECKS */
+  .local-checks { }
+  .check-item { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; border-bottom: 1px solid var(--border); font-size: .88rem; }
+  .check-item:last-child { border: none; }
+  .check-label { flex: 1; }
+  .check-badge { font-family: var(--font-mono); font-size: .75rem; font-weight: 700; padding: .2rem .6rem; border-radius: 4px; }
+  .check-badge.pass { background: rgba(0,255,136,.15); color: var(--accent); }
+  .check-badge.fail { background: rgba(255,51,102,.15); color: var(--accent2); }
+  .check-badge.warn { background: rgba(255,170,0,.15); color: var(--warn); }
+  .check-badge.info { background: rgba(51,136,255,.15); color: var(--accent3); }
+
+  /* ERROR */
+  .error-box { background: rgba(255,51,102,.08); border: 1px solid rgba(255,51,102,.3); border-radius: 10px; padding: 1rem 1.2rem; font-family: var(--font-mono); font-size: .83rem; color: var(--accent2); margin-top: 1rem; }
+
+  /* RESPONSIVE */
+  @media(max-width:600px) {
+    .stats-row { grid-template-columns: repeat(3,1fr); }
+    .url-wrap { flex-direction: column; }
+    .tabs { overflow-x: auto; }
+    .tab { font-size: .8rem; padding: .5rem .6rem; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="icon">🛡</div>
+      <span>PhishGuard</span>
+    </div>
+    <p class="tagline">// open-source threat scanner — urls · files · images · documents</p>
+  </header>
+
+  <!-- API NOTICE -->
+  <div class="api-notice">
+    <span class="warn-icon">⚙</span>
+    <div>
+      <strong>Настройте API ключи</strong> для полноценного сканирования через VirusTotal, Google Safe Browsing и URLScan.io.
+      Без ключей работает автономный анализ (локальные эвристики).
+      Ключи хранятся <strong>только в localStorage вашего браузера</strong> — никуда не передаются.
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="settings-toggle" onclick="toggleSettings()">
+    <span>⚙ Настройки API ключей</span>
+    <span id="settings-arrow">▼</span>
+  </div>
+  <div class="settings-content" id="settings-content">
+    <div class="card">
+      <div class="card-title">API конфигурация</div>
+      <div class="field">
+        <label>VIRUSTOTAL API KEY</label>
+        <input type="password" id="vt-key" placeholder="Вставьте ваш VirusTotal API ключ" oninput="saveKeys()">
+        <p class="hint">Бесплатно: 4 запроса/мин · <a href="https://www.virustotal.com/gui/sign-in" target="_blank">Получить ключ →</a></p>
+      </div>
+      <div class="field">
+        <label>GOOGLE SAFE BROWSING API KEY</label>
+        <input type="password" id="gsb-key" placeholder="Google Cloud API ключ с Safe Browsing" oninput="saveKeys()">
+        <p class="hint">Бесплатно 10 000 запросов/день · <a href="https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com" target="_blank">Активировать →</a></p>
+      </div>
+      <div class="field">
+        <label>URLSCAN.IO API KEY</label>
+        <input type="password" id="urlscan-key" placeholder="urlscan.io API ключ" oninput="saveKeys()">
+        <p class="hint">Бесплатно 100 сканов/час · <a href="https://urlscan.io/user/signup" target="_blank">Зарегистрироваться →</a></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('url',this)"><span class="t-icon">🔗</span> URL</button>
+    <button class="tab" onclick="switchTab('file',this)"><span class="t-icon">📄</span> Файл / Документ</button>
+    <button class="tab" onclick="switchTab('image',this)"><span class="t-icon">🖼</span> Картинка</button>
+    <button class="tab" onclick="switchTab('history',this)"><span class="t-icon">📋</span> История</button>
+  </div>
+
+  <!-- URL PANEL -->
+  <div class="panel active" id="panel-url">
+    <div class="card">
+      <div class="card-title">Проверить ссылку</div>
+      <div class="url-wrap">
+        <input type="text" id="url-input" placeholder="https://example.com/suspicious-link" onkeydown="if(event.key==='Enter')scanUrl()">
+        <button class="btn" onclick="scanUrl()">🔍 Сканировать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILE PANEL -->
+  <div class="panel" id="panel-file">
+    <div class="card">
+      <div class="card-title">Проверить файл или документ</div>
+      <div class="drop-area" id="file-drop" ondragover="dragOver(event,'file-drop')" ondragleave="dragLeave('file-drop')" ondrop="dropFile(event,'file-input')">
+        <input type="file" id="file-input" accept="*/*" onchange="fileSelected('file-input','file-chosen')">
+        <div class="drop-icon">📦</div>
+        <div class="drop-text">Перетащите файл или <strong>нажмите для выбора</strong></div>
+        <div class="drop-limit">PDF, DOCX, XLSX, EXE, ZIP, и любые другие · макс. 32 MB</div>
+      </div>
+      <div class="file-chosen" id="file-chosen"></div>
+      <button class="btn btn-full" onclick="scanFile('file-input')">🔍 Сканировать файл</button>
+    </div>
+  </div>
+
+  <!-- IMAGE PANEL -->
+  <div class="panel" id="panel-image">
+    <div class="card">
+      <div class="card-title">Проверить картинку</div>
+      <div class="drop-area" id="img-drop" ondragover="dragOver(event,'img-drop')" ondragleave="dragLeave('img-drop')" ondrop="dropFile(event,'img-input')">
+        <input type="file" id="img-input" accept="image/*" onchange="fileSelected('img-input','img-chosen')">
+        <div class="drop-icon">🖼</div>
+        <div class="drop-text">Перетащите изображение или <strong>нажмите для выбора</strong></div>
+        <div class="drop-limit">PNG, JPG, GIF, WebP, SVG · макс. 32 MB</div>
+      </div>
+      <div class="file-chosen" id="img-chosen"></div>
+      <button class="btn btn-full" onclick="scanFile('img-input')">🔍 Сканировать изображение</button>
+    </div>
+  </div>
+
+  <!-- HISTORY PANEL -->
+  <div class="panel" id="panel-history">
+    <div class="card">
+      <div class="card-title">История сканирований</div>
+      <div id="history-list"><p style="color:var(--muted);font-size:.88rem;font-family:var(--font-mono)">История пуста.</p></div>
+      <button class="btn btn-danger" style="margin-top:1rem;font-size:.82rem;padding:.6rem 1.2rem" onclick="clearHistory()">🗑 Очистить историю</button>
+    </div>
+  </div>
+
+  <!-- LOADER -->
+  <div class="loader" id="loader">
+    <div class="spinner"></div>
+    <div class="loader-text loader-step" id="loader-step">Инициализация сканирования...</div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results"></div>
+
+  <!-- TIPS -->
+  <div class="tips-card" id="tips" style="display:none">
+    <div class="tips-title">💡 Советы по безопасности</div>
+    <div id="tips-content"></div>
+  </div>
+
+</div>
+
+<script>
+// ─── STORAGE ──────────────────────────────────────────────────────────────────
+function saveKeys(){
+  localStorage.setItem('vt_key', document.getElementById('vt-key').value.trim());
+  localStorage.setItem('gsb_key', document.getElementById('gsb-key').value.trim());
+  localStorage.setItem('urlscan_key', document.getElementById('urlscan-key').value.trim());
+}
+function loadKeys(){
+  document.getElementById('vt-key').value = localStorage.getItem('vt_key') || '';
+  document.getElementById('gsb-key').value = localStorage.getItem('gsb_key') || '';
+  document.getElementById('urlscan-key').value = localStorage.getItem('urlscan_key') || '';
+}
+function getKey(k){ return localStorage.getItem(k) || ''; }
+
+// ─── UI HELPERS ───────────────────────────────────────────────────────────────
+function toggleSettings(){
+  const c = document.getElementById('settings-content');
+  const a = document.getElementById('settings-arrow');
+  c.classList.toggle('open');
+  a.textContent = c.classList.contains('open') ? '▲' : '▼';
+}
+function switchTab(name, el){
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  el.classList.add('active');
+  if(name==='history') renderHistory();
+  document.getElementById('results').innerHTML = '';
+  document.getElementById('tips').style.display = 'none';
+}
+function setLoader(show, msg=''){
+  const l = document.getElementById('loader');
+  l.classList.toggle('show', show);
+  if(msg) document.getElementById('loader-step').textContent = msg;
+}
+function dragOver(e,id){ e.preventDefault(); document.getElementById(id).classList.add('drag-over'); }
+function dragLeave(id){ document.getElementById(id).classList.remove('drag-over'); }
+function dropFile(e,inputId){
+  e.preventDefault();
+  document.querySelectorAll('.drop-area').forEach(d=>d.classList.remove('drag-over'));
+  const file = e.dataTransfer.files[0];
+  if(!file) return;
+  const inp = document.getElementById(inputId);
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  inp.files = dt.files;
+  const chosenId = inputId==='file-input' ? 'file-chosen' : 'img-chosen';
+  fileSelected(inputId, chosenId);
+}
+function fileSelected(inputId, chosenId){
+  const f = document.getElementById(inputId).files[0];
+  const el = document.getElementById(chosenId);
+  if(f){ el.style.display='block'; el.textContent='✓ '+f.name+' ('+formatSize(f.size)+')'; }
+  else { el.style.display='none'; }
+}
+function formatSize(b){ return b>1048576?(b/1048576).toFixed(1)+' MB':(b/1024).toFixed(0)+' KB'; }
+
+// ─── HISTORY ──────────────────────────────────────────────────────────────────
+function addHistory(item){
+  const h = JSON.parse(localStorage.getItem('scan_history')||'[]');
+  h.unshift({...item, time: Date.now()});
+  if(h.length>50) h.pop();
+  localStorage.setItem('scan_history', JSON.stringify(h));
+}
+function renderHistory(){
+  const h = JSON.parse(localStorage.getItem('scan_history')||'[]');
+  const el = document.getElementById('history-list');
+  if(!h.length){ el.innerHTML='<p style="color:var(--muted);font-size:.88rem;font-family:var(--font-mono)">История пуста.</p>'; return; }
+  el.innerHTML = h.map(i=>`
+    <div class="history-item">
+      <div class="history-dot ${i.verdict||'pending'}"></div>
+      <div class="history-name">${escHtml(i.name)}</div>
+      <div class="history-time">${timeAgo(i.time)}</div>
+    </div>`).join('');
+}
+function clearHistory(){ localStorage.removeItem('scan_history'); renderHistory(); }
+function timeAgo(ts){ const s=Math.floor((Date.now()-ts)/1000); return s<60?'только что':s<3600?Math.floor(s/60)+'м назад':Math.floor(s/3600)+'ч назад'; }
+
+// ─── SHA-256 ──────────────────────────────────────────────────────────────────
+async function sha256(buffer){
+  const hash = await crypto.subtle.digest('SHA-256', buffer);
+  return Array.from(new Uint8Array(hash)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+// ─── ESCAPE ───────────────────────────────────────────────────────────────────
+function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ─── RESULTS RENDERER ─────────────────────────────────────────────────────────
+function renderResults(data){
+  const el = document.getElementById('results');
+  el.innerHTML = '';
+
+  // Verdict banner
+  const bannerClass = data.verdict==='danger'?'danger':data.verdict==='warn'?'warn':data.verdict==='safe'?'safe':'info';
+  const bannerIcon = data.verdict==='danger'?'🚨':data.verdict==='warn'?'⚠️':data.verdict==='safe'?'✅':'ℹ️';
+  el.innerHTML += `<div class="verdict-banner ${bannerClass}">
+    <div class="verdict-icon">${bannerIcon}</div>
+    <div>
+      <div class="verdict-title">${escHtml(data.title)}</div>
+      <div class="verdict-sub">${escHtml(data.subtitle||'')}</div>
+    </div>
+  </div>`;
+
+  // Stats
+  if(data.stats){
+    el.innerHTML += `<div class="stats-row">
+      <div class="stat-box red"><div class="stat-num">${data.stats.malicious}</div><div class="stat-label">Вредоносных</div></div>
+      <div class="stat-box yellow"><div class="stat-num">${data.stats.suspicious}</div><div class="stat-label">Подозрительных</div></div>
+      <div class="stat-box green"><div class="stat-num">${data.stats.clean}</div><div class="stat-label">Чистых</div></div>
+    </div>`;
+  }
+
+  // Details
+  if(data.details && data.details.length){
+    el.innerHTML += `<div class="card"><div class="card-title">Детали</div><div class="details-grid">
+      ${data.details.map(d=>`<div class="detail-row"><span class="detail-key">${escHtml(d.k)}</span><span class="detail-val ${d.mono?'hash':''}">${escHtml(d.v)}</span></div>`).join('')}
+    </div></div>`;
+  }
+
+  // Engines
+  if(data.engines && data.engines.length){
+    const show = data.engines.slice(0,12);
+    const rest = data.engines.slice(12);
+    el.innerHTML += `<div class="engines-wrap"><div class="engines-title">Результаты антивирусных движков (${data.engines.length})</div>
+      ${show.map((e,i)=>`<div class="engine-row" style="animation-delay:${i*.04}s">
+        <span class="engine-name">${escHtml(e.name)}</span>
+        <span class="engine-result ${e.cls}">${escHtml(e.result)}</span>
+      </div>`).join('')}
+      ${rest.length?`<div class="engines-more" onclick="showMoreEngines(${JSON.stringify(rest).replace(/"/g,'&quot;')})">+ ещё ${rest.length} движков...</div>`:''}
+    </div>`;
+  }
+
+  // Local checks
+  if(data.checks && data.checks.length){
+    el.innerHTML += `<div class="card"><div class="card-title">Автономный анализ</div><div class="local-checks">
+      ${data.checks.map(c=>`<div class="check-item"><span class="check-label">${escHtml(c.label)}</span><span class="check-badge ${c.cls}">${escHtml(c.val)}</span></div>`).join('')}
+    </div></div>`;
+  }
+
+  // Tips
+  if(data.tips && data.tips.length){
+    document.getElementById('tips').style.display='block';
+    document.getElementById('tips-content').innerHTML = data.tips.map(t=>`<div class="tip"><span class="tip-icon">${t.icon}</span><span>${t.text}</span></div>`).join('');
+  }
+}
+
+function showMoreEngines(engines){
+  const wrap = document.createElement('div');
+  wrap.className = 'engines-wrap';
+  wrap.innerHTML = engines.map((e,i)=>`<div class="engine-row" style="animation-delay:${i*.03}s">
+    <span class="engine-name">${escHtml(e.name)}</span>
+    <span class="engine-result ${e.cls}">${escHtml(e.result)}</span>
+  </div>`).join('');
+  event.target.replaceWith(wrap);
+}
+
+// ─── LOCAL URL CHECKS ─────────────────────────────────────────────────────────
+function localUrlAnalysis(url){
+  const u = url.toLowerCase();
+  const checks = [];
+  let score = 0;
+
+  // HTTPS
+  const hasHttps = url.startsWith('https://');
+  checks.push({label:'HTTPS соединение',cls:hasHttps?'pass':'fail',val:hasHttps?'Да':'НЕТ'});
+  if(!hasHttps) score+=2;
+
+  // IP вместо домена
+  const ipRegex = /^https?:\/\/(\d{1,3}\.){3}\d{1,3}/;
+  const hasIp = ipRegex.test(url);
+  checks.push({label:'IP-адрес вместо домена',cls:hasIp?'fail':'pass',val:hasIp?'ОБНАРУЖЕН':'Нет'});
+  if(hasIp) score+=3;
+
+  // Подозрительные ключевые слова
+  const phishWords = ['login','signin','account','verify','update','secure','banking','paypal','apple','microsoft','amazon','google','facebook','confirm','password','wallet','crypto','suspended','urgent','alert','support','helpdesk','recovery'];
+  const foundWords = phishWords.filter(w=>u.includes(w));
+  checks.push({label:'Фишинговые ключевые слова',cls:foundWords.length>1?'fail':foundWords.length?'warn':'pass',val:foundWords.length?foundWords.slice(0,3).join(', '):'Не найдены'});
+  if(foundWords.length>1) score+=2; else if(foundWords.length) score+=1;
+
+  // Длина URL
+  const urlLen = url.length;
+  checks.push({label:'Длина URL',cls:urlLen>100?'warn':urlLen>200?'fail':'pass',val:urlLen+' символов'});
+  if(urlLen>200) score+=2; else if(urlLen>100) score+=1;
+
+  // Количество дефисов в домене
+  let domain='';
+  try{ domain=new URL(url).hostname; }catch(e){}
+  const dashes = (domain.match(/-/g)||[]).length;
+  checks.push({label:'Дефисов в домене',cls:dashes>3?'fail':dashes>1?'warn':'pass',val:dashes+' шт.'});
+  if(dashes>3) score+=2; else if(dashes>1) score+=1;
+
+  // Субдомены
+  const parts = domain.split('.');
+  const subCount = parts.length-2;
+  checks.push({label:'Субдоменов',cls:subCount>2?'fail':subCount>1?'warn':'pass',val:subCount+' шт.'});
+  if(subCount>2) score+=2; else if(subCount>1) score+=1;
+
+  // Перенаправления
+  const redirectWords = ['redirect','redir','url=','goto=','return=','next=','continue='];
+  const hasRedir = redirectWords.some(w=>u.includes(w));
+  checks.push({label:'Подозрительный редирект',cls:hasRedir?'warn':'pass',val:hasRedir?'Обнаружен':'Нет'});
+  if(hasRedir) score+=1;
+
+  // Паттерн URL-shortener
+  const shorteners = ['bit.ly','tinyurl','t.co','goo.gl','ow.ly','short.link','tiny.cc','buff.ly','rebrand.ly','is.gd','cutt.ly'];
+  const isShort = shorteners.some(s=>u.includes(s));
+  checks.push({label:'URL-сокращатель',cls:isShort?'warn':'pass',val:isShort?'Да':'Нет'});
+  if(isShort) score+=1;
+
+  // Спецсимволы
+  const specialChars = (url.match(/[%@#~]/g)||[]).length;
+  checks.push({label:'Специальных символов',cls:specialChars>3?'fail':specialChars?'warn':'pass',val:specialChars+' шт.'});
+  if(specialChars>3) score+=2; else if(specialChars) score+=1;
+
+  let verdict = 'safe';
+  if(score>=6) verdict='danger';
+  else if(score>=3) verdict='warn';
+  else if(score>=1) verdict='warn';
+
+  return {verdict, score, checks};
+}
+
+// ─── LOCAL FILE ANALYSIS ─────────────────────────────────────────────────────
+function localFileAnalysis(file){
+  const name = file.name.toLowerCase();
+  const ext = name.split('.').pop();
+  const checks = [];
+  let score = 0;
+
+  const dangerExts = ['exe','bat','cmd','ps1','vbs','js','jar','msi','scr','hta','pif','reg','com','cpl','dll','sys','drv'];
+  const warnExts = ['zip','rar','7z','iso','dmg','docm','xlsm','pptm','doc','xls'];
+  const safeExts = ['pdf','txt','png','jpg','jpeg','gif','webp','mp4','mp3','csv'];
+
+  const isDanger = dangerExts.includes(ext);
+  const isWarn = warnExts.includes(ext);
+  const isSafe = safeExts.includes(ext);
+
+  checks.push({label:'Расширение файла',cls:isDanger?'fail':isWarn?'warn':isSafe?'pass':'info',val:'.'+ext+(isDanger?' (ОПАСНОЕ)':isWarn?' (Осторожно)':isSafe?' (Обычно безопасно)':' (Проверьте вручную)')});
+  if(isDanger) score+=4; else if(isWarn) score+=2;
+
+  // Двойное расширение
+  const parts = name.split('.');
+  const hasDoubleExt = parts.length>2 && dangerExts.includes(parts[parts.length-1]) && safeExts.includes(parts[parts.length-2]);
+  checks.push({label:'Двойное расширение (трюк)',cls:hasDoubleExt?'fail':'pass',val:hasDoubleExt?'ОБНАРУЖЕНО: '+name:'Нет'});
+  if(hasDoubleExt) score+=4;
+
+  // Размер файла
+  const sizeMB = file.size/1048576;
+  const suspiciouslySmall = isDanger && sizeMB < 0.01;
+  checks.push({label:'Размер файла',cls:suspiciouslySmall?'warn':'pass',val:sizeMB.toFixed(2)+' MB'+(suspiciouslySmall?' (подозрительно маленький)':'')});
+  if(suspiciouslySmall) score+=1;
+
+  // Подозрительные имена
+  const suspNames = ['invoice','payment','receipt','account','order','document','scan','free','crack','keygen','patch','update','setup','install','hack'];
+  const foundName = suspNames.filter(w=>name.includes(w));
+  checks.push({label:'Подозрительное название',cls:foundName.length?'warn':'pass',val:foundName.length?foundName.join(', '):'Нет'});
+  if(foundName.length) score+=1;
+
+  // Исполняемый файл маскируется под документ
+  const masquerade = isDanger && (name.includes('pdf') || name.includes('doc') || name.includes('img'));
+  checks.push({label:'Маскировка под документ',cls:masquerade?'fail':'pass',val:masquerade?'ОБНАРУЖЕНА':'Нет'});
+  if(masquerade) score+=3;
+
+  let verdict = 'safe';
+  if(score>=6) verdict='danger';
+  else if(score>=3) verdict='warn';
+  else if(score>=1) verdict='warn';
+
+  return {verdict, score, checks};
+}
+
+// ─── SCAN URL ────────────────────────────────────────────────────────────────
+async function scanUrl(){
+  const raw = document.getElementById('url-input').value.trim();
+  if(!raw){ alert('Введите URL'); return; }
+
+  let url = raw;
+  if(!/^https?:\/\//i.test(url)) url='http://'+url;
+
+  setLoader(true,'Анализ URL...');
+  document.getElementById('results').innerHTML='';
+  document.getElementById('tips').style.display='none';
+
+  const vtKey = getKey('vt_key');
+  const gsbKey = getKey('gsb_key');
+  const urlscanKey = getKey('urlscan_key');
+
+  let finalResult = null;
+
+  try {
+    // Always run local analysis
+    setLoader(true,'Локальный анализ URL...');
+    const local = localUrlAnalysis(url);
+
+    if(vtKey){
+      setLoader(true,'Отправка в VirusTotal...');
+      // Submit URL to VT
+      const form = new FormData();
+      form.append('url', url);
+      const submitResp = await fetch('https://www.virustotal.com/api/v3/urls', {
+        method:'POST', headers:{'x-apikey':vtKey}, body:form
+      });
+      const submitData = await submitResp.json();
+
+      let analysisId = submitData?.data?.id;
+      if(analysisId){
+        setLoader(true,'Ожидание результатов VirusTotal...');
+        // Poll for results
+        let vtData = null;
+        for(let i=0;i<6;i++){
+          await sleep(3000);
+          setLoader(true,`Получение результатов VirusTotal... (${i+1}/6)`);
+          const res = await fetch(`https://www.virustotal.com/api/v3/analyses/${analysisId}`,{headers:{'x-apikey':vtKey}});
+          const d = await res.json();
+          if(d?.data?.attributes?.status==='completed'){ vtData=d; break; }
+        }
+
+        if(vtData){
+          const stats = vtData.data.attributes.stats;
+          const results = vtData.data.attributes.results||{};
+          const engines = Object.entries(results).map(([name,v])=>({
+            name,
+            result: v.result||v.category||'Undetected',
+            cls: v.category==='malicious'?'malicious':v.category==='suspicious'?'suspicious':v.result?'suspicious':'undetected'
+          })).sort((a,b)=>b.cls==='malicious'?1:-1);
+
+          const verdict = stats.malicious>0?'danger':stats.suspicious>0?'warn':'safe';
+
+          finalResult = {
+            verdict,
+            title: verdict==='danger'?'⛔ УГРОЗА ОБНАРУЖЕНА':verdict==='warn'?'⚠️ Подозрительный URL':'✅ URL безопасен',
+            subtitle:`VirusTotal: ${stats.malicious} вредоносных, ${stats.suspicious} подозрительных, из ${Object.keys(results).length} движков`,
+            stats:{malicious:stats.malicious, suspicious:stats.suspicious, clean:stats.harmless||0},
+            details:[
+              {k:'URL', v:url},
+              {k:'Статус', v:stats.malicious>0?'Вредоносный':stats.suspicious>0?'Подозрительный':'Чистый'},
+              {k:'Проверено движков', v:String(Object.keys(results).length)},
+            ],
+            engines,
+            checks: local.checks,
+            tips: getTips(verdict, 'url')
+          };
+          addHistory({name:url, verdict});
+        }
+      }
+    }
+
+    // Google Safe Browsing
+    if(!finalResult && gsbKey){
+      setLoader(true,'Проверка Google Safe Browsing...');
+      const gsbBody = {
+        client:{clientId:'phishguard',clientVersion:'1.0'},
+        threatInfo:{
+          threatTypes:['MALWARE','SOCIAL_ENGINEERING','UNWANTED_SOFTWARE','POTENTIALLY_HARMFUL_APPLICATION'],
+          platformTypes:['ANY_PLATFORM'],
+          threatEntryTypes:['URL'],
+          threatEntries:[{url}]
+        }
+      };
+      const gsbResp = await fetch(`https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${gsbKey}`,{
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(gsbBody)
+      });
+      const gsbData = await gsbResp.json();
+      const threats = gsbData.matches||[];
+      const verdict = threats.length?'danger':'safe';
+      finalResult = {
+        verdict,
+        title: threats.length?'🚨 Google Safe Browsing: УГРОЗА!':'✅ Google Safe Browsing: чисто',
+        subtitle: threats.length?threats.map(t=>t.threatType).join(', '):'Угроз не обнаружено',
+        details:[
+          {k:'URL',v:url},
+          {k:'Сервис',v:'Google Safe Browsing v4'},
+          ...threats.map(t=>({k:'Угроза',v:t.threatType}))
+        ],
+        checks: local.checks,
+        tips: getTips(verdict,'url')
+      };
+      addHistory({name:url, verdict});
+    }
+
+    // URLScan.io
+    if(!finalResult && urlscanKey){
+      setLoader(true,'Сканирование через URLScan.io...');
+      const scanResp = await fetch('https://urlscan.io/api/v1/scan/',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','API-Key':urlscanKey},
+        body:JSON.stringify({url,visibility:'unlisted'})
+      });
+      const scanData = await scanResp.json();
+      const scanId = scanData.uuid;
+      if(scanId){
+        await sleep(10000);
+        setLoader(true,'Получение результатов URLScan.io...');
+        const resResp = await fetch(`https://urlscan.io/api/v1/result/${scanId}/`);
+        const resData = await resResp.json();
+        const malicious = resData.verdicts?.overall?.malicious||false;
+        const score = resData.verdicts?.overall?.score||0;
+        const verdict = malicious?'danger':score>50?'warn':'safe';
+        finalResult = {
+          verdict,
+          title: malicious?'🚨 URLScan.io: ВРЕДОНОСНЫЙ':score>50?'⚠️ URLScan.io: Подозрительный':'✅ URLScan.io: Чистый',
+          subtitle:`Оценка риска: ${score}/100`,
+          details:[
+            {k:'URL',v:url},{k:'Оценка угрозы',v:score+'/100'},
+            {k:'IP-адрес',v:resData.page?.ip||'—'},{k:'Страна',v:resData.page?.country||'—'},
+            {k:'Отчёт',v:'https://urlscan.io/result/'+scanId+'/'}
+          ],
+          checks: local.checks,
+          tips: getTips(verdict,'url')
+        };
+        addHistory({name:url, verdict});
+      }
+    }
+
+    // Fallback: local only
+    if(!finalResult){
+      finalResult = {
+        verdict: local.verdict,
+        title: local.verdict==='danger'?'🚨 Высокий риск (локальный анализ)':local.verdict==='warn'?'⚠️ Подозрительный (локальный анализ)':'✅ Выглядит безопасным (локальный анализ)',
+        subtitle: 'API ключи не настроены — только эвристический анализ. Добавьте ключи для глубокой проверки.',
+        checks: local.checks,
+        tips: getTips(local.verdict,'url')
+      };
+      if(!vtKey && !gsbKey && !urlscanKey)
+        addHistory({name:url, verdict:local.verdict});
+    }
+
+  } catch(e){
+    document.getElementById('results').innerHTML = `<div class="error-box">Ошибка: ${escHtml(e.message)}<br>Проверьте API ключ и CORS политику браузера.</div>`;
+  }
+
+  setLoader(false);
+  if(finalResult) renderResults(finalResult);
+}
+
+// ─── SCAN FILE ────────────────────────────────────────────────────────────────
+async function scanFile(inputId){
+  const input = document.getElementById(inputId);
+  const file = input.files[0];
+  if(!file){ alert('Выберите файл'); return; }
+
+  setLoader(true,'Вычисление хэша файла...');
+  document.getElementById('results').innerHTML='';
+  document.getElementById('tips').style.display='none';
+
+  const vtKey = getKey('vt_key');
+  let finalResult = null;
+
+  try {
+    const buf = await file.arrayBuffer();
+    const hash = await sha256(buf);
+    const local = localFileAnalysis(file);
+
+    if(vtKey){
+      // Check hash first
+      setLoader(true,'Проверка хэша в VirusTotal...');
+      const hashResp = await fetch(`https://www.virustotal.com/api/v3/files/${hash}`,{headers:{'x-apikey':vtKey}});
+
+      if(hashResp.status===200){
+        const hashData = await hashResp.json();
+        const stats = hashData.data.attributes.last_analysis_stats;
+        const results = hashData.data.attributes.last_analysis_results||{};
+        const engines = Object.entries(results).map(([name,v])=>({
+          name,result:v.result||v.category||'Undetected',
+          cls:v.category==='malicious'?'malicious':v.category==='suspicious'?'suspicious':v.result?'suspicious':'undetected'
+        })).sort((a,b)=>b.cls==='malicious'?1:-1);
+
+        const verdict = stats.malicious>0?'danger':stats.suspicious>0?'warn':'safe';
+        finalResult = {
+          verdict,
+          title:verdict==='danger'?'🚨 ВРЕДОНОСНЫЙ ФАЙЛ':verdict==='warn'?'⚠️ Подозрительный файл':'✅ Файл безопасен',
+          subtitle:`VirusTotal: хэш найден в базе. ${stats.malicious} вредоносных из ${Object.keys(results).length}`,
+          stats:{malicious:stats.malicious,suspicious:stats.suspicious,clean:stats.harmless||0},
+          details:[
+            {k:'Файл',v:file.name},{k:'Размер',v:formatSize(file.size)},
+            {k:'SHA-256',v:hash,mono:true},{k:'MD5',v:hashData.data.attributes.md5||'—'},
+            {k:'Тип',v:hashData.data.attributes.type_description||'—'}
+          ],
+          engines, checks:local.checks,
+          tips:getTips(verdict,'file')
+        };
+
+      } else if(hashResp.status===404){
+        // Upload file
+        if(file.size > 33554432){ // 32MB
+          throw new Error('Файл слишком большой для загрузки (макс. 32 MB)');
+        }
+        setLoader(true,'Загрузка файла в VirusTotal...');
+        const form2 = new FormData();
+        form2.append('file', file);
+        const uploadResp = await fetch('https://www.virustotal.com/api/v3/files',{method:'POST',headers:{'x-apikey':vtKey},body:form2});
+        const uploadData = await uploadResp.json();
+        const analysisId = uploadData?.data?.id;
+
+        if(analysisId){
+          for(let i=0;i<8;i++){
+            await sleep(4000);
+            setLoader(true,`Ожидание анализа VirusTotal... (${i+1}/8)`);
+            const res = await fetch(`https://www.virustotal.com/api/v3/analyses/${analysisId}`,{headers:{'x-apikey':vtKey}});
+            const d = await res.json();
+            if(d?.data?.attributes?.status==='completed'){
+              const stats2 = d.data.attributes.stats;
+              const results2 = d.data.attributes.results||{};
+              const engines2 = Object.entries(results2).map(([name,v])=>({
+                name,result:v.result||v.category||'Undetected',
+                cls:v.category==='malicious'?'malicious':v.category==='suspicious'?'suspicious':v.result?'suspicious':'undetected'
+              })).sort((a,b)=>b.cls==='malicious'?1:-1);
+              const verdict = stats2.malicious>0?'danger':stats2.suspicious>0?'warn':'safe';
+              finalResult = {
+                verdict,
+                title:verdict==='danger'?'🚨 ВРЕДОНОСНЫЙ ФАЙЛ':verdict==='warn'?'⚠️ Подозрительный':'✅ Файл безопасен',
+                subtitle:`VirusTotal: ${stats2.malicious} вредоносных из ${Object.keys(results2).length} движков`,
+                stats:{malicious:stats2.malicious,suspicious:stats2.suspicious,clean:stats2.harmless||0},
+                details:[{k:'Файл',v:file.name},{k:'Размер',v:formatSize(file.size)},{k:'SHA-256',v:hash,mono:true}],
+                engines:engines2,checks:local.checks,tips:getTips(verdict,'file')
+              };
+              break;
+            }
+          }
+        }
+      }
+
+      addHistory({name:file.name, verdict: finalResult?.verdict||'pending'});
+    }
+
+    if(!finalResult){
+      finalResult = {
+        verdict:local.verdict,
+        title:local.verdict==='danger'?'🚨 Высокий риск (локальный анализ)':local.verdict==='warn'?'⚠️ Подозрительный':'✅ Похоже на безопасный файл',
+        subtitle:'Добавьте VirusTotal API ключ для проверки через 70+ антивирусных движков.',
+        details:[{k:'Файл',v:file.name},{k:'Размер',v:formatSize(file.size)},{k:'SHA-256',v:hash,mono:true}],
+        checks:local.checks,tips:getTips(local.verdict,'file')
+      };
+      addHistory({name:file.name,verdict:local.verdict});
+    }
+
+  } catch(e){
+    document.getElementById('results').innerHTML=`<div class="error-box">Ошибка: ${escHtml(e.message)}</div>`;
+  }
+
+  setLoader(false);
+  if(finalResult) renderResults(finalResult);
+}
+
+// ─── TIPS ─────────────────────────────────────────────────────────────────────
+function getTips(verdict, type){
+  const base = [
+    {icon:'🔒',text:'Всегда проверяйте SSL-сертификат перед вводом личных данных.'},
+    {icon:'🧠',text:'Срочные письма с просьбой "немедленно войти" — классический признак фишинга.'},
+  ];
+  if(type==='url'){
+    if(verdict==='danger') return [
+      {icon:'🚫',text:'<strong>НЕ переходите</strong> по этой ссылке. Заблокируйте отправителя.'},
+      {icon:'📢',text:'Сообщите о фишинге: <a href="https://www.google.com/safebrowsing/report_phish/" target="_blank">Google</a> · <a href="https://www.phishtank.com" target="_blank">PhishTank</a>'},
+      ...base
+    ];
+    if(verdict==='warn') return [
+      {icon:'⚠️',text:'Будьте осторожны — URL содержит подозрительные признаки.'},
+      {icon:'🔎',text:'Проверьте WHOIS домена на <a href="https://whois.domaintools.com" target="_blank">whois.domaintools.com</a>'},
+      ...base
+    ];
+  }
+  if(type==='file'){
+    if(verdict==='danger') return [
+      {icon:'🚫',text:'<strong>НЕ запускайте</strong> этот файл. Немедленно удалите его.'},
+      {icon:'💾',text:'Если уже запустили — отключите интернет и проверьте систему антивирусом.'},
+      ...base
+    ];
+  }
+  return [{icon:'✅',text:'Объект выглядит безопасным, но будьте бдительны.'},...base];
+}
+
+// ─── UTILS ───────────────────────────────────────────────────────────────────
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+loadKeys();
+</script>
+</body>
+</html>
